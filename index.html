@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>歷史K線盲測練習</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    html, body { height: 100%; overflow: hidden; }
+    body { background: #0f172a; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    @media (max-width: 767px) {
+      html, body { height: auto; overflow-y: auto; }
+      #sidePanel.panel-collapsed { display: none !important; }
+    }
+  </style>
+</head>
+<body class="text-white flex flex-col h-full">
+
+  <!-- ── 頂部標題列 ─────────────────────────────────────────── -->
+  <header class="flex-none flex items-center justify-between px-3 md:px-5 py-2 bg-slate-900 border-b border-slate-700">
+    <div class="flex items-center gap-2">
+      <button id="btnTogglePanel"
+        class="md:hidden bg-slate-700 hover:bg-slate-600 active:scale-95 transition rounded-lg px-2 py-1.5 text-xs font-semibold">
+        ☰ 教學
+      </button>
+      <h1 class="text-base md:text-lg font-bold tracking-wide text-sky-400 whitespace-nowrap">
+        <span class="md:hidden">K 線盲測</span>
+        <span class="hidden md:inline">歷史 K 線盲測練習</span>
+      </h1>
+    </div>
+    <div class="flex items-center gap-2 md:gap-3">
+      <input id="fileInput" type="file" accept=".csv,.json" class="hidden" />
+      <button id="btnLoadFile"
+        class="bg-violet-700 hover:bg-violet-600 active:scale-95 transition rounded-lg px-2 md:px-3 py-1.5 text-xs font-semibold">
+        <span class="hidden md:inline">載入 CSV / JSON</span>
+        <span class="md:hidden">載入</span>
+      </button>
+      <span id="fileLabel" class="hidden md:inline text-xs text-slate-500">內建模擬數據</span>
+    </div>
+  </header>
+
+  <!-- ── 主體：左右雙面板 ───────────────────────────────────── -->
+  <div class="flex flex-col md:flex-row flex-1 overflow-hidden">
+
+    <!-- ═══════════════════════════════════════════════════════
+         左側面板 30%：型態教學
+    ═══════════════════════════════════════════════════════ -->
+    <aside id="sidePanel" class="w-full md:w-[30%] md:min-w-[260px] flex flex-col bg-slate-800 border-b md:border-b-0 md:border-r border-slate-700 overflow-y-auto md:max-h-none max-h-64">
+
+      <div class="p-4 border-b border-slate-700">
+        <p class="text-xs text-slate-400 mb-1.5 font-semibold uppercase tracking-wider">型態教學</p>
+        <select id="patternSelect"
+          class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white
+                 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+          <option value="w_bottom">W底起漲</option>
+          <option value="breakout">橫盤爆量突破</option>
+          <option value="engulfing">底部紅K吞噬</option>
+          <option value="hammer">波段洗盤長下影</option>
+          <option value="distribution">高檔爆量出貨線</option>
+        </select>
+      </div>
+
+      <div class="p-4 border-b border-slate-700">
+        <p class="text-xs text-slate-400 mb-2 font-semibold uppercase tracking-wider">標準型態圖解</p>
+        <div id="patternImageWrap" class="w-full rounded-xl overflow-hidden border border-slate-600"></div>
+      </div>
+
+      <div class="p-4 flex-1">
+        <p class="text-xs text-slate-400 mb-3 font-semibold uppercase tracking-wider">重點檢查清單</p>
+        <ul id="patternChecklist" class="flex flex-col gap-3"></ul>
+      </div>
+
+    </aside>
+
+    <!-- ═══════════════════════════════════════════════════════
+         右側面板 70%：圖表 + 交易
+    ═══════════════════════════════════════════════════════ -->
+    <main class="flex-1 flex flex-col overflow-y-auto p-3 gap-2 min-w-0">
+
+      <!-- 資產狀態列 -->
+      <div class="flex-none grid grid-cols-3 gap-2">
+        <div class="bg-slate-800 rounded-lg p-2.5 border border-slate-700">
+          <div class="text-xs text-slate-400 mb-0.5">當前資產</div>
+          <div id="assetValue" class="text-base font-bold text-white leading-tight">1,000,000 元</div>
+          <div id="assetReturn" class="text-xs text-slate-500">初始資金 1,000,000 元</div>
+        </div>
+        <div class="bg-slate-800 rounded-lg p-2.5 border border-slate-700">
+          <div class="text-xs text-slate-400 mb-0.5">持股狀態</div>
+          <div id="holdingStatus" class="text-base font-bold text-slate-300 leading-tight">空倉</div>
+          <div id="holdingDetail" class="text-xs text-slate-500">—</div>
+        </div>
+        <div class="bg-slate-800 rounded-lg p-2.5 border border-slate-700">
+          <div class="text-xs text-slate-400 mb-0.5">已顯示 / 最近操作</div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="shownCount" class="text-base font-bold text-white leading-tight">0</span>
+            <span class="text-xs text-slate-500">根</span>
+          </div>
+          <div id="tradeLog" class="text-xs text-slate-400 truncate">—</div>
+        </div>
+      </div>
+
+      <!-- 圖表區 -->
+      <div class="flex-none rounded-xl overflow-hidden border border-slate-700">
+        <div id="mainChart"   class="w-full" style="height:280px;"></div>
+        <div id="volumeChart" class="w-full border-t border-slate-700" style="height:75px;"></div>
+        <div id="instChart"   class="w-full border-t border-slate-700" style="height:75px;"></div>
+      </div>
+
+      <!-- 操作按鈕 -->
+      <div class="flex-none flex flex-wrap gap-2">
+        <button id="btnNext"
+          class="flex-1 min-w-[120px] bg-sky-600 hover:bg-sky-500 active:scale-95 transition rounded-lg py-2.5 font-semibold text-sm">
+          ▶ 下一根 K 線
+        </button>
+        <button id="btnBuy"
+          class="flex-1 min-w-[120px] bg-red-600 hover:bg-red-500 active:scale-95 transition rounded-lg py-2.5 font-semibold text-sm">
+          買進
+        </button>
+        <button id="btnSell"
+          class="flex-1 min-w-[120px] bg-green-600 hover:bg-green-500 active:scale-95 transition rounded-lg py-2.5 font-semibold text-sm">
+          賣出
+        </button>
+        <button id="btnRestart"
+          class="flex-1 min-w-[120px] bg-slate-600 hover:bg-slate-500 active:scale-95 transition rounded-lg py-2.5 font-semibold text-sm">
+          ↺ 重新開始
+        </button>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ── 遊戲結束 Modal ─────────────────────────────────────── -->
+  <div id="gameOverModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70">
+    <div class="bg-slate-800 border border-slate-600 rounded-2xl p-6 md:p-8 flex flex-col items-center gap-4 shadow-2xl w-full max-w-sm mx-4">
+      <div class="text-4xl">🎯</div>
+      <h2 class="text-2xl font-bold text-white">遊戲結束</h2>
+      <div class="w-full bg-slate-900 rounded-xl p-4 flex flex-col gap-2 text-sm">
+        <div class="flex justify-between">
+          <span class="text-slate-400">初始資金</span>
+          <span class="text-white font-semibold">1,000,000 元</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">最終資產</span>
+          <span id="settleFinal" class="text-white font-bold text-base">—</span>
+        </div>
+        <div class="border-t border-slate-700 pt-2 flex justify-between">
+          <span class="text-slate-400">波段報酬率</span>
+          <span id="settleReturn" class="font-bold text-base">—</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">損益金額</span>
+          <span id="settlePnl" class="font-semibold">—</span>
+        </div>
+      </div>
+      <!-- 型態辨識評測 -->
+      <div id="evalSection" class="w-full text-sm leading-relaxed"></div>
+      <div class="flex gap-3 w-full mt-1">
+        <button id="btnGameOverClose"
+          class="flex-1 bg-slate-600 hover:bg-slate-500 rounded-lg py-2 font-semibold transition">
+          關閉
+        </button>
+        <button id="btnGameOverRestart"
+          class="flex-1 bg-sky-600 hover:bg-sky-500 rounded-lg py-2 font-semibold transition">
+          重新開始
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // ══════════════════════════════════════════════════════════════
+  // 型態資料庫
+  // ══════════════════════════════════════════════════════════════
+  const PATTERNS = {
+
+    // ── 型態 A：W底起漲 ──────────────────────────────────────
+    w_bottom: {
+      label: 'W底起漲',
+      necklinePrice:    550,   // 頸線價位
+      breakoutBarIndex: 45,    // 0-based，第 46 根為突破 K
+      necklineLabel:    '頸線',
+      checklist: [
+        '兩個低點價格相近，第二底不跌破第一底',
+        '頸線突破當日成交量需明顯放大',
+        '法人在頸線附近轉為持續買超',
+      ],
+      svg: `<svg viewBox="0 0 260 150" xmlns="http://www.w3.org/2000/svg" class="w-full">
+        <rect width="260" height="150" fill="#0f172a"/>
+        <line x1="0" y1="50"  x2="260" y2="50"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="90"  x2="260" y2="90"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="110" x2="260" y2="110" stroke="#1e293b" stroke-width="1"/>
+        <line x1="30" y1="55" x2="230" y2="55" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5,3"/>
+        <text x="215" y="50" fill="#fbbf24" font-size="9" font-family="sans-serif">頸線</text>
+        <polyline points="20,40 55,95 100,58 145,95 195,22 240,18"
+          fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+        <rect x="18"  y="117" width="7" height="13" fill="#ef444455" rx="1"/>
+        <rect x="30"  y="120" width="7" height="10" fill="#22c55e55" rx="1"/>
+        <rect x="42"  y="114" width="7" height="16" fill="#ef444455" rx="1"/>
+        <rect x="54"  y="119" width="7" height="11" fill="#ef444455" rx="1"/>
+        <rect x="66"  y="122" width="7" height="8"  fill="#22c55e55" rx="1"/>
+        <rect x="78"  y="120" width="7" height="10" fill="#ef444455" rx="1"/>
+        <rect x="90"  y="118" width="7" height="12" fill="#22c55e55" rx="1"/>
+        <rect x="102" y="121" width="7" height="9"  fill="#ef444455" rx="1"/>
+        <rect x="114" y="116" width="7" height="14" fill="#ef444455" rx="1"/>
+        <rect x="126" y="118" width="7" height="12" fill="#22c55e55" rx="1"/>
+        <rect x="138" y="120" width="7" height="10" fill="#ef444455" rx="1"/>
+        <rect x="150" y="107" width="7" height="23" fill="#ef4444cc" rx="1"/>
+        <rect x="162" y="105" width="7" height="25" fill="#ef4444cc" rx="1"/>
+        <rect x="174" y="110" width="7" height="20" fill="#ef4444cc" rx="1"/>
+        <circle cx="55"  cy="95" r="4" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+        <circle cx="145" cy="95" r="4" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="42"  y="107" fill="#94a3b8" font-size="8" font-family="sans-serif">第一底</text>
+        <text x="132" y="107" fill="#94a3b8" font-size="8" font-family="sans-serif">第二底</text>
+        <text x="188" y="18"  fill="#ef4444" font-size="9" font-family="sans-serif" font-weight="bold">起漲↑</text>
+      </svg>`,
+      // 60 筆：走出 W 底，第 46 根帶量突破頸線（index 45）
+      data: [
+        // ── 初步下跌（bar 1-5）
+        { date:'2024-07-01', open:578, high:584, low:574, close:580, volume:22000, inst:  500 },
+        { date:'2024-07-02', open:580, high:582, low:572, close:575, volume:24000, inst: -200 },
+        { date:'2024-07-03', open:575, high:577, low:567, close:569, volume:27000, inst: -800 },
+        { date:'2024-07-04', open:569, high:571, low:561, close:563, volume:30000, inst:-1500 },
+        { date:'2024-07-05', open:563, high:565, low:554, close:557, volume:33000, inst:-2200 },
+        // ── 加速下跌至第一底（bar 6-12）
+        { date:'2024-07-08', open:557, high:559, low:549, close:551, volume:36000, inst:-3000 },
+        { date:'2024-07-09', open:551, high:553, low:542, close:545, volume:40000, inst:-3800 },
+        { date:'2024-07-10', open:545, high:547, low:536, close:539, volume:44000, inst:-4700 },
+        { date:'2024-07-11', open:539, high:541, low:530, close:533, volume:48000, inst:-5500 },
+        { date:'2024-07-12', open:533, high:535, low:524, close:527, volume:52000, inst:-6200 },
+        { date:'2024-07-15', open:527, high:529, low:518, close:521, volume:55000, inst:-6800 },
+        { date:'2024-07-16', open:521, high:523, low:512, close:515, volume:57000, inst:-7100 }, // ← 第一底 low:512
+        // ── 反彈至頸線附近（bar 13-20）
+        { date:'2024-07-17', open:515, high:523, low:512, close:521, volume:48000, inst:-5200 },
+        { date:'2024-07-18', open:521, high:529, low:518, close:527, volume:42000, inst:-3300 },
+        { date:'2024-07-19', open:527, high:534, low:524, close:532, volume:37000, inst:-1500 },
+        { date:'2024-07-22', open:532, high:539, low:529, close:537, volume:33000, inst:  500 },
+        { date:'2024-07-23', open:537, high:544, low:534, close:542, volume:30000, inst: 1800 },
+        { date:'2024-07-24', open:542, high:548, low:539, close:546, volume:27000, inst: 2800 },
+        { date:'2024-07-25', open:546, high:552, low:543, close:550, volume:25000, inst: 3500 },
+        { date:'2024-07-26', open:550, high:554, low:547, close:552, volume:24000, inst: 3800 }, // ← 逼近頸線 ~550
+        // ── 頸線附近盤整後回落（bar 21-25）
+        { date:'2024-07-29', open:552, high:556, low:547, close:554, volume:23000, inst: 3500 },
+        { date:'2024-07-30', open:554, high:557, low:549, close:551, volume:24000, inst: 2900 },
+        { date:'2024-07-31', open:551, high:554, low:546, close:548, volume:25000, inst: 2000 },
+        { date:'2024-08-01', open:548, high:551, low:542, close:544, volume:27000, inst:  700 },
+        { date:'2024-08-02', open:544, high:547, low:537, close:539, volume:29000, inst: -600 },
+        // ── 回落至第二底（bar 26-33）
+        { date:'2024-08-05', open:539, high:541, low:531, close:533, volume:32000, inst:-2000 },
+        { date:'2024-08-06', open:533, high:535, low:526, close:528, volume:35000, inst:-3200 },
+        { date:'2024-08-07', open:528, high:530, low:521, close:524, volume:38000, inst:-4300 },
+        { date:'2024-08-08', open:524, high:526, low:517, close:520, volume:40000, inst:-5100 },
+        { date:'2024-08-09', open:520, high:522, low:514, close:517, volume:42000, inst:-5700 },
+        { date:'2024-08-12', open:517, high:519, low:512, close:515, volume:43000, inst:-6100 },
+        { date:'2024-08-13', open:515, high:518, low:511, close:514, volume:44000, inst:-6300 },
+        { date:'2024-08-14', open:514, high:517, low:513, close:517, volume:43000, inst:-5200 }, // ← 第二底 low:513 > 512
+        // ── 再度反彈至頸線（bar 34-44）
+        { date:'2024-08-15', open:517, high:525, low:514, close:523, volume:38000, inst:-3500 },
+        { date:'2024-08-16', open:523, high:529, low:520, close:527, volume:34000, inst:-1800 },
+        { date:'2024-08-19', open:527, high:534, low:524, close:532, volume:31000, inst:  200 },
+        { date:'2024-08-20', open:532, high:538, low:529, close:536, volume:28000, inst: 1500 },
+        { date:'2024-08-21', open:536, high:542, low:533, close:540, volume:26000, inst: 2600 },
+        { date:'2024-08-22', open:540, high:546, low:537, close:544, volume:25000, inst: 3400 },
+        { date:'2024-08-23', open:544, high:550, low:541, close:548, volume:24000, inst: 3900 },
+        { date:'2024-08-26', open:548, high:552, low:545, close:550, volume:24000, inst: 3700 },
+        { date:'2024-08-27', open:550, high:553, low:547, close:551, volume:24000, inst: 3400 },
+        { date:'2024-08-28', open:551, high:554, low:548, close:552, volume:24000, inst: 3200 },
+        { date:'2024-08-29', open:552, high:555, low:549, close:553, volume:24500, inst: 3400 },
+        // ── 最後整理蓄力（bar 45，index 44）
+        { date:'2024-08-30', open:553, high:558, low:550, close:557, volume:26000, inst: 4200 },
+        // ── bar 46（index 45）：爆量突破頸線 550！
+        { date:'2024-09-02', open:557, high:573, low:554, close:571, volume:85000, inst:14000 },
+        // ── 突破後持續上漲（bar 47-60）
+        { date:'2024-09-03', open:571, high:577, low:567, close:574, volume:67000, inst:11200 },
+        { date:'2024-09-04', open:574, high:580, low:570, close:577, volume:57000, inst: 9800 },
+        { date:'2024-09-05', open:577, high:583, low:573, close:580, volume:50000, inst: 8700 },
+        { date:'2024-09-06', open:580, high:586, low:576, close:583, volume:45000, inst: 7800 },
+        { date:'2024-09-09', open:583, high:589, low:579, close:586, volume:41000, inst: 7200 },
+        { date:'2024-09-10', open:586, high:592, low:582, close:589, volume:38000, inst: 6700 },
+        { date:'2024-09-11', open:589, high:595, low:585, close:592, volume:36000, inst: 6200 },
+        { date:'2024-09-12', open:592, high:598, low:588, close:595, volume:34000, inst: 5800 },
+        { date:'2024-09-13', open:595, high:601, low:591, close:598, volume:32000, inst: 5500 },
+        { date:'2024-09-16', open:598, high:604, low:594, close:601, volume:31000, inst: 5200 },
+        { date:'2024-09-17', open:601, high:607, low:597, close:604, volume:30000, inst: 4900 },
+        { date:'2024-09-18', open:604, high:610, low:600, close:607, volume:29000, inst: 4600 },
+        { date:'2024-09-19', open:607, high:613, low:603, close:610, volume:28000, inst: 4400 },
+        { date:'2024-09-20', open:610, high:616, low:606, close:613, volume:28000, inst: 4200 },
+      ],
+    },
+
+    // ── 型態 B：橫盤爆量突破 ────────────────────────────────
+    breakout: {
+      label: '橫盤爆量突破',
+      necklinePrice:    410,   // 整理區間上緣
+      breakoutBarIndex: 40,    // 0-based，第 41 根為突破 K
+      necklineLabel:    '壓力線',
+      checklist: [
+        '整理區間震盪收斂，量能持續萎縮',
+        '突破日量能達前五日均量 2 倍以上',
+        '收盤價站穩整理區間上緣，不回測破位',
+      ],
+      svg: `<svg viewBox="0 0 260 150" xmlns="http://www.w3.org/2000/svg" class="w-full">
+        <rect width="260" height="150" fill="#0f172a"/>
+        <line x1="0" y1="50"  x2="260" y2="50"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="80"  x2="260" y2="80"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="110" x2="260" y2="110" stroke="#1e293b" stroke-width="1"/>
+        <line x1="10" y1="60" x2="200" y2="60" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5,3"/>
+        <text x="205" y="64" fill="#fbbf24" font-size="9" font-family="sans-serif">壓力</text>
+        <line x1="10" y1="82" x2="180" y2="82" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3"/>
+        <text x="185" y="86" fill="#64748b" font-size="8" font-family="sans-serif">支撐</text>
+        <rect x="15"  y="64" width="6" height="14" fill="#22c55e88" rx="1"/>
+        <line x1="18" y1="60" x2="18" y2="82" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="27"  y="62" width="6" height="16" fill="#ef444488" rx="1"/>
+        <line x1="30" y1="58" x2="30" y2="84" stroke="#ef444488" stroke-width="1"/>
+        <rect x="39"  y="65" width="6" height="12" fill="#22c55e88" rx="1"/>
+        <line x1="42" y1="62" x2="42" y2="80" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="51"  y="63" width="6" height="15" fill="#ef444488" rx="1"/>
+        <line x1="54" y1="60" x2="54" y2="83" stroke="#ef444488" stroke-width="1"/>
+        <rect x="63"  y="66" width="6" height="11" fill="#22c55e88" rx="1"/>
+        <line x1="66" y1="63" x2="66" y2="81" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="75"  y="64" width="6" height="13" fill="#ef444488" rx="1"/>
+        <line x1="78" y1="61" x2="78" y2="82" stroke="#ef444488" stroke-width="1"/>
+        <rect x="87"  y="65" width="6" height="12" fill="#22c55e88" rx="1"/>
+        <line x1="90" y1="63" x2="90" y2="80" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="99"  y="64" width="6" height="14" fill="#ef444488" rx="1"/>
+        <line x1="102" y1="61" x2="102" y2="83" stroke="#ef444488" stroke-width="1"/>
+        <rect x="111" y="66" width="6" height="11" fill="#22c55e88" rx="1"/>
+        <line x1="114" y1="64" x2="114" y2="81" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="128" y="32" width="10" height="30" fill="#ef4444" rx="1"/>
+        <line x1="133" y1="26" x2="133" y2="78" stroke="#ef4444" stroke-width="1.5"/>
+        <rect x="144" y="28" width="8" height="20" fill="#ef4444cc" rx="1"/>
+        <line x1="148" y1="24" x2="148" y2="56" stroke="#ef4444cc" stroke-width="1.5"/>
+        <rect x="158" y="24" width="8" height="18" fill="#ef4444cc" rx="1"/>
+        <line x1="162" y1="20" x2="162" y2="52" stroke="#ef4444cc" stroke-width="1.5"/>
+        <rect x="15"  y="121" width="6" height="9"  fill="#94a3b855" rx="1"/>
+        <rect x="27"  y="120" width="6" height="10" fill="#94a3b855" rx="1"/>
+        <rect x="39"  y="122" width="6" height="8"  fill="#94a3b855" rx="1"/>
+        <rect x="51"  y="123" width="6" height="7"  fill="#94a3b855" rx="1"/>
+        <rect x="63"  y="124" width="6" height="6"  fill="#94a3b855" rx="1"/>
+        <rect x="75"  y="123" width="6" height="7"  fill="#94a3b855" rx="1"/>
+        <rect x="87"  y="122" width="6" height="8"  fill="#94a3b855" rx="1"/>
+        <rect x="99"  y="123" width="6" height="7"  fill="#94a3b855" rx="1"/>
+        <rect x="111" y="124" width="6" height="6"  fill="#94a3b855" rx="1"/>
+        <rect x="128" y="107" width="10" height="23" fill="#ef4444cc" rx="1"/>
+        <rect x="144" y="113" width="8"  height="17" fill="#ef4444aa" rx="1"/>
+        <rect x="158" y="116" width="8"  height="14" fill="#ef4444aa" rx="1"/>
+        <text x="126" y="22" fill="#ef4444" font-size="9" font-family="sans-serif" font-weight="bold">爆量突破↑</text>
+      </svg>`,
+      // 50 筆：前 40 根極窄幅整理量縮，第 41 根爆量突破（index 40）
+      data: [
+        // ── 建立箱型區間（bar 1-5）
+        { date:'2024-07-01', open:402, high:410, low:394, close:407, volume:18000, inst:  500 },
+        { date:'2024-07-02', open:407, high:411, low:398, close:402, volume:17500, inst:  200 },
+        { date:'2024-07-03', open:402, high:408, low:395, close:406, volume:17000, inst:  300 },
+        { date:'2024-07-04', open:406, high:410, low:397, close:400, volume:16500, inst: -100 },
+        { date:'2024-07-05', open:400, high:407, low:393, close:404, volume:16000, inst:  400 },
+        // ── 量縮橫盤（bar 6-10）
+        { date:'2024-07-08', open:404, high:409, low:396, close:399, volume:15500, inst: -200 },
+        { date:'2024-07-09', open:399, high:406, low:393, close:403, volume:15000, inst:  300 },
+        { date:'2024-07-10', open:403, high:408, low:395, close:397, volume:14500, inst: -100 },
+        { date:'2024-07-11', open:397, high:404, low:392, close:401, volume:14000, inst:  200 },
+        { date:'2024-07-12', open:401, high:407, low:394, close:398, volume:13500, inst: -200 },
+        // ── 量縮橫盤（bar 11-15）
+        { date:'2024-07-15', open:398, high:405, low:392, close:403, volume:13000, inst:  300 },
+        { date:'2024-07-16', open:403, high:409, low:395, close:397, volume:12800, inst: -100 },
+        { date:'2024-07-17', open:397, high:403, low:391, close:400, volume:12500, inst:  200 },
+        { date:'2024-07-18', open:400, high:406, low:394, close:396, volume:12200, inst: -200 },
+        { date:'2024-07-19', open:396, high:403, low:391, close:401, volume:12000, inst:  300 },
+        // ── 量縮橫盤（bar 16-20）
+        { date:'2024-07-22', open:401, high:407, low:394, close:397, volume:11800, inst: -100 },
+        { date:'2024-07-23', open:397, high:404, low:391, close:402, volume:11500, inst:  200 },
+        { date:'2024-07-24', open:402, high:408, low:395, close:398, volume:11200, inst: -200 },
+        { date:'2024-07-25', open:398, high:404, low:392, close:403, volume:11000, inst:  300 },
+        { date:'2024-07-26', open:403, high:409, low:395, close:399, volume:10800, inst: -100 },
+        // ── 量縮橫盤（bar 21-25）
+        { date:'2024-07-29', open:399, high:406, low:393, close:404, volume:10500, inst:  200 },
+        { date:'2024-07-30', open:404, high:409, low:396, close:400, volume:10200, inst: -100 },
+        { date:'2024-07-31', open:400, high:406, low:393, close:405, volume:10000, inst:  300 },
+        { date:'2024-08-01', open:405, high:410, low:397, close:401, volume: 9800, inst: -200 },
+        { date:'2024-08-02', open:401, high:407, low:394, close:403, volume: 9600, inst:  200 },
+        // ── 量縮橫盤（bar 26-30）
+        { date:'2024-08-05', open:403, high:408, low:395, close:398, volume: 9400, inst: -100 },
+        { date:'2024-08-06', open:398, high:405, low:392, close:402, volume: 9200, inst:  200 },
+        { date:'2024-08-07', open:402, high:407, low:395, close:399, volume: 9000, inst: -100 },
+        { date:'2024-08-08', open:399, high:405, low:392, close:404, volume: 9000, inst:  200 },
+        { date:'2024-08-09', open:404, high:409, low:396, close:401, volume: 9000, inst:  100 },
+        // ── 量縮橫盤（bar 31-35）
+        { date:'2024-08-12', open:401, high:407, low:394, close:405, volume: 9000, inst:  200 },
+        { date:'2024-08-13', open:405, high:410, low:397, close:401, volume: 9000, inst: -100 },
+        { date:'2024-08-14', open:401, high:406, low:394, close:403, volume: 9100, inst:  200 },
+        { date:'2024-08-15', open:403, high:408, low:396, close:400, volume: 9100, inst: -100 },
+        { date:'2024-08-16', open:400, high:406, low:393, close:404, volume: 9200, inst:  200 },
+        // ── 量縮橫盤（bar 36-40，最後整理，index 39）
+        { date:'2024-08-19', open:404, high:409, low:396, close:402, volume: 9200, inst:  100 },
+        { date:'2024-08-20', open:402, high:407, low:395, close:405, volume: 9200, inst:  300 },
+        { date:'2024-08-21', open:405, high:410, low:397, close:403, volume: 9300, inst:  200 },
+        { date:'2024-08-22', open:403, high:408, low:396, close:407, volume: 9300, inst:  400 },
+        { date:'2024-08-23', open:407, high:411, low:398, close:409, volume: 9400, inst:  600 }, // ← 最後整理日（index 39）
+        // ── bar 41（index 40）：爆量突破！
+        { date:'2024-08-26', open:409, high:430, low:407, close:427, volume:55000, inst: 9500 },
+        // ── 突破後持續上漲（bar 42-50）
+        { date:'2024-08-27', open:427, high:434, low:423, close:431, volume:42000, inst: 7800 },
+        { date:'2024-08-28', open:431, high:438, low:427, close:435, volume:36000, inst: 6800 },
+        { date:'2024-08-29', open:435, high:441, low:431, close:439, volume:32000, inst: 6000 },
+        { date:'2024-08-30', open:439, high:445, low:435, close:443, volume:29000, inst: 5400 },
+        { date:'2024-09-02', open:443, high:449, low:439, close:447, volume:27000, inst: 5000 },
+        { date:'2024-09-03', open:447, high:453, low:443, close:451, volume:25500, inst: 4600 },
+        { date:'2024-09-04', open:451, high:457, low:447, close:455, volume:24000, inst: 4300 },
+        { date:'2024-09-05', open:455, high:461, low:451, close:459, volume:23000, inst: 4000 },
+        { date:'2024-09-06', open:459, high:465, low:455, close:463, volume:22000, inst: 3800 },
+      ],
+    },
+
+    // ── 型態 C：底部紅K吞噬 ─────────────────────────────────
+    engulfing: {
+      label: '底部紅K吞噬',
+      necklinePrice:    280,
+      breakoutBarIndex: 25,    // 0-based，第 26 根為吞噬 K
+      necklineLabel:    '底部支撐',
+      checklist: [
+        '前一根為黑K，收盤跌至近期低點',
+        '吞噬紅K實體須完全包覆前根黑K（開低於前收，收高於前開）',
+        '法人在吞噬當日由賣超大幅轉為買超',
+      ],
+      svg: `<svg viewBox="0 0 260 150" xmlns="http://www.w3.org/2000/svg" class="w-full">
+        <rect width="260" height="150" fill="#0f172a"/>
+        <line x1="0" y1="50"  x2="260" y2="50"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="90"  x2="260" y2="90"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="120" x2="260" y2="120" stroke="#1e293b" stroke-width="1"/>
+        <rect x="10" y="30" width="7" height="14" fill="#22c55e88" rx="1"/>
+        <line x1="13" y1="26" x2="13" y2="48" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="22" y="34" width="7" height="13" fill="#22c55e88" rx="1"/>
+        <line x1="25" y1="30" x2="25" y2="51" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="34" y="38" width="7" height="13" fill="#22c55e88" rx="1"/>
+        <line x1="37" y1="34" x2="37" y2="55" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="46" y="42" width="7" height="12" fill="#22c55e88" rx="1"/>
+        <line x1="49" y1="38" x2="49" y2="58" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="58" y="46" width="7" height="12" fill="#22c55e88" rx="1"/>
+        <line x1="61" y1="42" x2="61" y2="62" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="70" y="50" width="7" height="12" fill="#22c55e88" rx="1"/>
+        <line x1="73" y1="46" x2="73" y2="66" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="82" y="54" width="7" height="12" fill="#22c55e88" rx="1"/>
+        <line x1="85" y1="50" x2="85" y2="70" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="94" y="58" width="7" height="11" fill="#22c55e88" rx="1"/>
+        <line x1="97" y1="54" x2="97" y2="74" stroke="#22c55e88" stroke-width="1"/>
+        <rect x="112" y="63" width="10" height="12" fill="#22c55e" rx="1"/>
+        <line x1="117" y1="58" x2="117" y2="80" stroke="#22c55e" stroke-width="1.5"/>
+        <text x="106" y="92" fill="#94a3b8" font-size="8" font-family="sans-serif">黑K</text>
+        <rect x="130" y="50" width="13" height="28" fill="#ef4444" rx="1"/>
+        <line x1="136" y1="44" x2="136" y2="82" stroke="#ef4444" stroke-width="1.5"/>
+        <text x="122" y="92" fill="#ef4444" font-size="8" font-family="sans-serif">吞噬紅K↑</text>
+        <rect x="10"  y="127" width="7"  height="8"  fill="#22c55e55" rx="1"/>
+        <rect x="22"  y="126" width="7"  height="9"  fill="#22c55e55" rx="1"/>
+        <rect x="34"  y="126" width="7"  height="9"  fill="#22c55e55" rx="1"/>
+        <rect x="46"  y="127" width="7"  height="8"  fill="#22c55e55" rx="1"/>
+        <rect x="58"  y="128" width="7"  height="7"  fill="#22c55e55" rx="1"/>
+        <rect x="70"  y="128" width="7"  height="7"  fill="#22c55e55" rx="1"/>
+        <rect x="82"  y="129" width="7"  height="6"  fill="#22c55e55" rx="1"/>
+        <rect x="94"  y="129" width="7"  height="6"  fill="#22c55e55" rx="1"/>
+        <rect x="112" y="129" width="10" height="6"  fill="#22c55e77" rx="1"/>
+        <rect x="130" y="112" width="13" height="23" fill="#ef4444cc" rx="1"/>
+        <text x="125" y="108" fill="#ef4444" font-size="9" font-family="sans-serif" font-weight="bold">爆量↑</text>
+      </svg>`,
+      // 30 筆：前 24 筆下跌，第 25 筆黑K，第 26 筆吞噬紅K（index 25）
+      data: [
+        { date:'2024-07-01', open:348, high:353, low:344, close:349, volume:14000, inst:  100 },
+        { date:'2024-07-02', open:349, high:351, low:342, close:345, volume:15000, inst: -300 },
+        { date:'2024-07-03', open:345, high:347, low:339, close:342, volume:15500, inst: -600 },
+        { date:'2024-07-04', open:342, high:344, low:336, close:339, volume:16000, inst:-1000 },
+        { date:'2024-07-05', open:339, high:341, low:333, close:336, volume:17000, inst:-1400 },
+        { date:'2024-07-08', open:336, high:338, low:329, close:332, volume:18000, inst:-1800 },
+        { date:'2024-07-09', open:332, high:334, low:326, close:328, volume:19000, inst:-2200 },
+        { date:'2024-07-10', open:328, high:330, low:322, close:324, volume:20000, inst:-2600 },
+        { date:'2024-07-11', open:324, high:326, low:318, close:321, volume:21000, inst:-3000 },
+        { date:'2024-07-12', open:321, high:323, low:315, close:318, volume:22000, inst:-3300 },
+        { date:'2024-07-15', open:318, high:319, low:312, close:314, volume:22000, inst:-3200 },
+        { date:'2024-07-16', open:314, high:316, low:308, close:311, volume:21500, inst:-3000 },
+        { date:'2024-07-17', open:311, high:313, low:306, close:308, volume:21000, inst:-2800 },
+        { date:'2024-07-18', open:308, high:310, low:303, close:305, volume:21000, inst:-2600 },
+        { date:'2024-07-19', open:305, high:307, low:300, close:303, volume:21000, inst:-2500 },
+        { date:'2024-07-22', open:303, high:305, low:298, close:301, volume:21000, inst:-2400 },
+        { date:'2024-07-23', open:301, high:303, low:296, close:299, volume:21000, inst:-2400 },
+        { date:'2024-07-24', open:299, high:301, low:294, close:297, volume:22000, inst:-2500 },
+        { date:'2024-07-25', open:297, high:299, low:292, close:295, volume:22000, inst:-2600 },
+        { date:'2024-07-26', open:295, high:297, low:290, close:293, volume:23000, inst:-2700 },
+        { date:'2024-07-29', open:293, high:295, low:288, close:291, volume:24000, inst:-2900 },
+        { date:'2024-07-30', open:291, high:293, low:286, close:289, volume:25000, inst:-3100 },
+        { date:'2024-07-31', open:289, high:291, low:284, close:287, volume:26000, inst:-3200 },
+        { date:'2024-08-01', open:287, high:289, low:282, close:285, volume:27000, inst:-3400 },
+        { date:'2024-08-02', open:285, high:288, low:277, close:280, volume:28000, inst:-3600 }, // ← 黑K（index 24）
+        { date:'2024-08-05', open:278, high:300, low:273, close:296, volume:54000, inst: 9200 }, // ← 吞噬紅K！（index 25）
+        { date:'2024-08-06', open:296, high:304, low:292, close:302, volume:40000, inst: 7500 },
+        { date:'2024-08-07', open:302, high:310, low:298, close:308, volume:33000, inst: 6000 },
+        { date:'2024-08-08', open:308, high:315, low:305, close:312, volume:28000, inst: 5000 },
+        { date:'2024-08-09', open:312, high:319, low:309, close:316, volume:24000, inst: 4300 },
+      ],
+    },
+
+    // ── 型態 D：波段洗盤長下影 ──────────────────────────────
+    hammer: {
+      label: '波段洗盤長下影',
+      necklinePrice:    458,
+      breakoutBarIndex: 25,    // 0-based，第 26 根為長下影 K
+      necklineLabel:    '洗盤支撐',
+      checklist: [
+        '下影線長度為實體的 2 倍以上，顯示低點有大量買盤承接',
+        '當日成交量明顯放大，表示主力在低檔大量吸籌',
+        '法人在長下影日大幅買超，確認並非恐慌性拋售',
+      ],
+      svg: `<svg viewBox="0 0 260 150" xmlns="http://www.w3.org/2000/svg" class="w-full">
+        <rect width="260" height="150" fill="#0f172a"/>
+        <line x1="0" y1="50"  x2="260" y2="50"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="80"  x2="260" y2="80"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="110" x2="260" y2="110" stroke="#1e293b" stroke-width="1"/>
+        <rect x="10" y="74" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="20" y="70" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="30" y="65" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="40" y="61" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="50" y="56" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="60" y="52" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="75" y="58" width="7" height="10" fill="#22c55e88" rx="1"/>
+        <rect x="85" y="63" width="7" height="10" fill="#22c55e88" rx="1"/>
+        <rect x="95" y="68" width="7" height="10" fill="#22c55e88" rx="1"/>
+        <rect x="113" y="63" width="10" height="8" fill="#22c55e" rx="1"/>
+        <line x1="118" y1="59" x2="118" y2="71" stroke="#22c55e" stroke-width="1.5"/>
+        <line x1="118" y1="71" x2="118" y2="108" stroke="#22c55e" stroke-width="1.5"/>
+        <text x="126" y="90" fill="#94a3b8" font-size="8" font-family="sans-serif">長下影線</text>
+        <rect x="132" y="56" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="142" y="51" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="152" y="46" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="10"  y="122" width="7"  height="8"  fill="#ef444455" rx="1"/>
+        <rect x="20"  y="121" width="7"  height="9"  fill="#ef444455" rx="1"/>
+        <rect x="30"  y="122" width="7"  height="8"  fill="#ef444455" rx="1"/>
+        <rect x="40"  y="121" width="7"  height="9"  fill="#ef444455" rx="1"/>
+        <rect x="50"  y="122" width="7"  height="8"  fill="#ef444455" rx="1"/>
+        <rect x="60"  y="121" width="7"  height="9"  fill="#ef444455" rx="1"/>
+        <rect x="75"  y="124" width="7"  height="6"  fill="#22c55e55" rx="1"/>
+        <rect x="85"  y="125" width="7"  height="5"  fill="#22c55e55" rx="1"/>
+        <rect x="95"  y="125" width="7"  height="5"  fill="#22c55e55" rx="1"/>
+        <rect x="113" y="108" width="10" height="22" fill="#ef4444cc" rx="1"/>
+        <text x="108" y="105" fill="#ef4444" font-size="9" font-family="sans-serif" font-weight="bold">爆量↑</text>
+        <rect x="132" y="118" width="7"  height="12" fill="#ef444488" rx="1"/>
+        <rect x="142" y="116" width="7"  height="14" fill="#ef444488" rx="1"/>
+        <rect x="152" y="115" width="7"  height="15" fill="#ef444488" rx="1"/>
+      </svg>`,
+      // 40 筆：前 20 筆上漲，21-25 回落，第 26 筆長下影洗盤（index 25），後續繼續上漲
+      data: [
+        { date:'2024-07-01', open:455, high:461, low:451, close:459, volume:22000, inst: 1200 },
+        { date:'2024-07-02', open:459, high:465, low:455, close:463, volume:21000, inst: 1100 },
+        { date:'2024-07-03', open:463, high:468, low:459, close:466, volume:20000, inst: 1000 },
+        { date:'2024-07-04', open:466, high:471, low:462, close:469, volume:19500, inst: 1000 },
+        { date:'2024-07-05', open:469, high:474, low:465, close:472, volume:19000, inst: 1100 },
+        { date:'2024-07-08', open:472, high:477, low:468, close:475, volume:19000, inst: 1200 },
+        { date:'2024-07-09', open:475, high:480, low:471, close:478, volume:18500, inst: 1100 },
+        { date:'2024-07-10', open:478, high:483, low:474, close:481, volume:18000, inst: 1100 },
+        { date:'2024-07-11', open:481, high:486, low:477, close:484, volume:18000, inst: 1200 },
+        { date:'2024-07-12', open:484, high:489, low:480, close:487, volume:18500, inst: 1300 },
+        { date:'2024-07-15', open:487, high:492, low:483, close:490, volume:19000, inst: 1200 },
+        { date:'2024-07-16', open:490, high:495, low:486, close:493, volume:19000, inst: 1100 },
+        { date:'2024-07-17', open:493, high:498, low:489, close:496, volume:18500, inst: 1200 },
+        { date:'2024-07-18', open:496, high:501, low:492, close:499, volume:18000, inst: 1300 },
+        { date:'2024-07-19', open:499, high:504, low:495, close:502, volume:18000, inst: 1200 },
+        { date:'2024-07-22', open:502, high:507, low:498, close:505, volume:18000, inst: 1200 },
+        { date:'2024-07-23', open:505, high:510, low:501, close:508, volume:18500, inst: 1300 },
+        { date:'2024-07-24', open:508, high:513, low:504, close:511, volume:19000, inst: 1400 },
+        { date:'2024-07-25', open:511, high:516, low:507, close:514, volume:19500, inst: 1500 },
+        { date:'2024-07-26', open:514, high:519, low:510, close:517, volume:20000, inst: 1600 }, // ← 波段高點
+        { date:'2024-07-29', open:517, high:520, low:508, close:511, volume:25000, inst: -800 },
+        { date:'2024-07-30', open:511, high:513, low:501, close:504, volume:28000, inst:-1800 },
+        { date:'2024-07-31', open:504, high:506, low:495, close:498, volume:30000, inst:-2700 },
+        { date:'2024-08-01', open:498, high:500, low:489, close:492, volume:32000, inst:-3400 },
+        { date:'2024-08-02', open:492, high:494, low:484, close:487, volume:33000, inst:-3900 },
+        { date:'2024-08-05', open:485, high:491, low:458, close:483, volume:70000, inst:11500 }, // ← 長下影洗盤！（index 25）
+        { date:'2024-08-06', open:483, high:492, low:480, close:490, volume:48000, inst: 8800 },
+        { date:'2024-08-07', open:490, high:499, low:487, close:497, volume:40000, inst: 7500 },
+        { date:'2024-08-08', open:497, high:505, low:494, close:503, volume:34000, inst: 6500 },
+        { date:'2024-08-09', open:503, high:511, low:500, close:509, volume:30000, inst: 5800 },
+        { date:'2024-08-12', open:509, high:516, low:506, close:514, volume:27000, inst: 5200 },
+        { date:'2024-08-13', open:514, high:521, low:511, close:519, volume:25000, inst: 4800 },
+        { date:'2024-08-14', open:519, high:526, low:516, close:524, volume:24000, inst: 4500 },
+        { date:'2024-08-15', open:524, high:530, low:521, close:528, volume:23000, inst: 4200 },
+        { date:'2024-08-16', open:528, high:534, low:525, close:532, volume:22500, inst: 4000 },
+        { date:'2024-08-19', open:532, high:537, low:529, close:535, volume:22000, inst: 3800 },
+        { date:'2024-08-20', open:535, high:540, low:532, close:538, volume:22000, inst: 3600 },
+        { date:'2024-08-21', open:538, high:543, low:535, close:541, volume:21500, inst: 3500 },
+        { date:'2024-08-22', open:541, high:546, low:538, close:544, volume:21500, inst: 3300 },
+        { date:'2024-08-23', open:544, high:549, low:541, close:547, volume:21000, inst: 3200 },
+      ],
+    },
+
+    // ── 型態 E：高檔爆量出貨線（危險型態）────────────────────
+    distribution: {
+      label: '高檔爆量出貨線',
+      necklinePrice:    216,
+      breakoutBarIndex: 30,    // 0-based，第 31 根為出貨 K
+      necklineLabel:    '出貨區間',
+      checklist: [
+        '上影線極長（為實體的 2 倍以上），顯示高檔遭遇大量賣壓',
+        '成交量突破近期新高，主力藉超高量出貨',
+        '法人由買超迅速反轉為大幅賣超，即刻出場',
+      ],
+      svg: `<svg viewBox="0 0 260 150" xmlns="http://www.w3.org/2000/svg" class="w-full">
+        <rect width="260" height="150" fill="#0f172a"/>
+        <line x1="0" y1="40"  x2="260" y2="40"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="75"  x2="260" y2="75"  stroke="#1e293b" stroke-width="1"/>
+        <line x1="0" y1="110" x2="260" y2="110" stroke="#1e293b" stroke-width="1"/>
+        <rect x="8"  y="76" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="18" y="71" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="28" y="65" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="38" y="60" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="48" y="55" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="58" y="49" width="7" height="10" fill="#ef444488" rx="1"/>
+        <rect x="77" y="65" width="12" height="8" fill="#22c55e" rx="1"/>
+        <line x1="83" y1="17" x2="83" y2="66" stroke="#22c55e" stroke-width="1.5"/>
+        <line x1="83" y1="73" x2="83" y2="79" stroke="#22c55e" stroke-width="1.5"/>
+        <text x="89" y="35" fill="#94a3b8" font-size="8" font-family="sans-serif">長上影線</text>
+        <rect x="98"  y="69" width="8" height="10" fill="#22c55e88" rx="1"/>
+        <rect x="110" y="74" width="8" height="10" fill="#22c55e88" rx="1"/>
+        <rect x="122" y="79" width="8" height="10" fill="#22c55e88" rx="1"/>
+        <rect x="134" y="83" width="8" height="10" fill="#22c55e88" rx="1"/>
+        <rect x="146" y="87" width="8" height="10" fill="#22c55e88" rx="1"/>
+        <text x="155" y="92" fill="#22c55e" font-size="9" font-family="sans-serif" font-weight="bold">↓下跌</text>
+        <rect x="8"   y="119" width="7"  height="8"  fill="#ef444455" rx="1"/>
+        <rect x="18"  y="118" width="7"  height="9"  fill="#ef444455" rx="1"/>
+        <rect x="28"  y="117" width="7"  height="10" fill="#ef444455" rx="1"/>
+        <rect x="38"  y="116" width="7"  height="11" fill="#ef444455" rx="1"/>
+        <rect x="48"  y="116" width="7"  height="11" fill="#ef444455" rx="1"/>
+        <rect x="58"  y="115" width="7"  height="12" fill="#ef444455" rx="1"/>
+        <rect x="77"  y="97"  width="12" height="33" fill="#22c55ecc" rx="1"/>
+        <text x="72"  y="94"  fill="#22c55e" font-size="9" font-family="sans-serif" font-weight="bold">天量↑</text>
+        <rect x="98"  y="120" width="8"  height="7"  fill="#22c55e55" rx="1"/>
+        <rect x="110" y="121" width="8"  height="6"  fill="#22c55e55" rx="1"/>
+        <rect x="122" y="122" width="8"  height="5"  fill="#22c55e55" rx="1"/>
+        <rect x="134" y="123" width="8"  height="4"  fill="#22c55e55" rx="1"/>
+        <rect x="146" y="123" width="8"  height="4"  fill="#22c55e55" rx="1"/>
+      </svg>`,
+      // 45 筆：前 30 筆上漲，第 31 筆天量長上影出貨（index 30），後續下跌
+      data: [
+        { date:'2024-07-01', open:156, high:161, low:153, close:158, volume:17000, inst: 1200 },
+        { date:'2024-07-02', open:158, high:163, low:155, close:160, volume:16800, inst: 1100 },
+        { date:'2024-07-03', open:160, high:165, low:157, close:162, volume:16600, inst: 1100 },
+        { date:'2024-07-04', open:162, high:167, low:159, close:164, volume:16500, inst: 1200 },
+        { date:'2024-07-05', open:164, high:169, low:161, close:166, volume:16500, inst: 1200 },
+        { date:'2024-07-08', open:166, high:171, low:163, close:168, volume:17000, inst: 1300 },
+        { date:'2024-07-09', open:168, high:173, low:165, close:170, volume:17000, inst: 1300 },
+        { date:'2024-07-10', open:170, high:175, low:167, close:172, volume:17500, inst: 1400 },
+        { date:'2024-07-11', open:172, high:177, low:169, close:174, volume:17500, inst: 1400 },
+        { date:'2024-07-12', open:174, high:179, low:171, close:176, volume:18000, inst: 1500 },
+        { date:'2024-07-15', open:176, high:181, low:173, close:178, volume:18000, inst: 1500 },
+        { date:'2024-07-16', open:178, high:183, low:175, close:180, volume:18500, inst: 1600 },
+        { date:'2024-07-17', open:180, high:185, low:177, close:182, volume:18500, inst: 1600 },
+        { date:'2024-07-18', open:182, high:187, low:179, close:184, volume:19000, inst: 1700 },
+        { date:'2024-07-19', open:184, high:189, low:181, close:186, volume:19000, inst: 1700 },
+        { date:'2024-07-22', open:186, high:191, low:183, close:188, volume:19500, inst: 1800 },
+        { date:'2024-07-23', open:188, high:193, low:185, close:190, volume:19500, inst: 1800 },
+        { date:'2024-07-24', open:190, high:195, low:187, close:192, volume:20000, inst: 1900 },
+        { date:'2024-07-25', open:192, high:197, low:189, close:194, volume:20000, inst: 1900 },
+        { date:'2024-07-26', open:194, high:199, low:191, close:196, volume:20500, inst: 2000 },
+        { date:'2024-07-29', open:196, high:201, low:193, close:198, volume:21000, inst: 2100 },
+        { date:'2024-07-30', open:198, high:203, low:195, close:200, volume:21000, inst: 2100 },
+        { date:'2024-07-31', open:200, high:205, low:197, close:202, volume:21500, inst: 2200 },
+        { date:'2024-08-01', open:202, high:207, low:199, close:204, volume:22000, inst: 2300 },
+        { date:'2024-08-02', open:204, high:209, low:201, close:206, volume:22000, inst: 2300 },
+        { date:'2024-08-05', open:206, high:211, low:203, close:208, volume:23000, inst: 2500 },
+        { date:'2024-08-06', open:208, high:213, low:205, close:210, volume:23500, inst: 2600 },
+        { date:'2024-08-07', open:210, high:215, low:207, close:212, volume:24000, inst: 2700 },
+        { date:'2024-08-08', open:212, high:217, low:209, close:214, volume:25000, inst: 2900 },
+        { date:'2024-08-09', open:214, high:219, low:211, close:216, volume:26000, inst: 3100 },
+        { date:'2024-08-12', open:216, high:230, low:210, close:212, volume:98000, inst:-16000 }, // ← 天量出貨！（index 30）
+        { date:'2024-08-13', open:212, high:214, low:203, close:206, volume:54000, inst: -9000 },
+        { date:'2024-08-14', open:206, high:208, low:198, close:201, volume:44000, inst: -7200 },
+        { date:'2024-08-15', open:201, high:203, low:194, close:197, volume:38000, inst: -6000 },
+        { date:'2024-08-16', open:197, high:199, low:191, close:194, volume:34000, inst: -5200 },
+        { date:'2024-08-19', open:194, high:196, low:188, close:191, volume:31000, inst: -4600 },
+        { date:'2024-08-20', open:191, high:193, low:185, close:188, volume:29000, inst: -4100 },
+        { date:'2024-08-21', open:188, high:190, low:183, close:186, volume:27000, inst: -3700 },
+        { date:'2024-08-22', open:186, high:188, low:181, close:184, volume:26000, inst: -3400 },
+        { date:'2024-08-23', open:184, high:186, low:179, close:182, volume:25000, inst: -3100 },
+        { date:'2024-08-26', open:182, high:184, low:177, close:180, volume:24000, inst: -2900 },
+        { date:'2024-08-27', open:180, high:182, low:175, close:178, volume:23500, inst: -2700 },
+        { date:'2024-08-28', open:178, high:180, low:173, close:176, volume:23000, inst: -2500 },
+        { date:'2024-08-29', open:176, high:178, low:171, close:174, volume:22500, inst: -2400 },
+        { date:'2024-08-30', open:174, high:176, low:169, close:172, volume:22000, inst: -2200 },
+      ],
+    },
+  };
+
+  // ══════════════════════════════════════════════════════════════
+  // 常數 & 狀態
+  // ══════════════════════════════════════════════════════════════
+  const INITIAL_BARS    = 20;
+  const INITIAL_CAPITAL = 1_000_000;
+
+  const rawData = []; // 執行期動態填入
+  let currentIndex    = 0;
+  let cash            = INITIAL_CAPITAL;
+  let shares          = 0;
+  let costPrice       = 0;
+  let buyHistory      = []; // 每次成功買進時記錄的 barIndex
+  let activePriceLine = null; // 頸線 PriceLine 參考，用於清除
+  let currentPatternKey = 'w_bottom';
+
+  // ══════════════════════════════════════════════════════════════
+  // 左側面板：型態切換
+  // ══════════════════════════════════════════════════════════════
+  function renderPattern(key) {
+    const p = PATTERNS[key];
+    document.getElementById('patternImageWrap').innerHTML = p.svg;
+    document.getElementById('patternChecklist').innerHTML =
+      p.checklist.map((item, i) => `
+        <li class="flex gap-3 items-start">
+          <span class="flex-none w-5 h-5 rounded-full bg-sky-700 text-sky-200 text-xs font-bold flex items-center justify-center mt-0.5">${i + 1}</span>
+          <span class="text-sm text-slate-300 leading-snug">${item}</span>
+        </li>`).join('');
+  }
+
+  function loadPatternData(key) {
+    clearAnnotations();
+    buyHistory = [];
+    currentPatternKey = key;
+    const src = PATTERNS[key].data;
+    rawData.length = 0;
+    src.forEach(d => rawData.push(d));
+    currentIndex = Math.min(INITIAL_BARS - 1, rawData.length - 1);
+    cash = INITIAL_CAPITAL; shares = 0; costPrice = 0;
+    renderUpTo(currentIndex);
+    updateAssetUI();
+    logTrade('—');
+    const btn = document.getElementById('btnNext');
+    btn.disabled = false;
+    btn.classList.remove('opacity-40', 'cursor-not-allowed');
+    document.getElementById('fileLabel').textContent =
+      `${PATTERNS[key].label}（共 ${rawData.length} 筆，顯示前 ${INITIAL_BARS} 筆）`;
+    document.getElementById('fileLabel').className = 'text-xs text-sky-400';
+  }
+
+  document.getElementById('patternSelect').addEventListener('change', e => {
+    renderPattern(e.target.value);
+    loadPatternData(e.target.value);
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // 圖表初始化
+  // ══════════════════════════════════════════════════════════════
+  const mainEl   = document.getElementById('mainChart');
+  const volumeEl = document.getElementById('volumeChart');
+  const instEl   = document.getElementById('instChart');
+
+  function getChartHeights() {
+    const isMobile = window.innerWidth < 768;
+    return { main: isMobile ? 200 : 280, sub: isMobile ? 55 : 75 };
+  }
+
+  const chartOptions = (height) => ({
+    layout: { background: { color: '#0f172a' }, textColor: '#94a3b8' },
+    grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+    crosshair: { mode: 1 },
+    timeScale: { borderColor: '#334155', timeVisible: true },
+    rightPriceScale: { borderColor: '#334155' },
+    height,
+    width: mainEl.clientWidth,
+  });
+
+  const h0 = getChartHeights();
+  mainEl.style.height   = h0.main + 'px';
+  volumeEl.style.height = h0.sub  + 'px';
+  instEl.style.height   = h0.sub  + 'px';
+
+  const mainChart   = LightweightCharts.createChart(mainEl,   { ...chartOptions(h0.main) });
+  const volumeChart = LightweightCharts.createChart(volumeEl, {
+    ...chartOptions(h0.sub),
+    rightPriceScale: { visible: false, borderColor: '#334155' },
+    crosshair: { mode: 1 },
+  });
+  const instChart = LightweightCharts.createChart(instEl, {
+    ...chartOptions(h0.sub),
+    rightPriceScale: { visible: false, borderColor: '#334155' },
+    crosshair: { mode: 1 },
+  });
+
+  volumeChart.applyOptions({ timeScale: { visible: false } });
+  instChart.applyOptions({ timeScale: { visible: false } });
+
+  const candleSeries = mainChart.addCandlestickSeries({
+    upColor: '#ef4444', downColor: '#22c55e',
+    borderUpColor: '#ef4444', borderDownColor: '#22c55e',
+    wickUpColor: '#ef4444', wickDownColor: '#22c55e',
+  });
+  const volumeSeries = volumeChart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '' });
+  volumeChart.priceScale('').applyOptions({ scaleMargins: { top: 0.1, bottom: 0 } });
+  const instSeries = instChart.addHistogramSeries({ priceFormat: { type: 'price' }, priceScaleId: '' });
+  instChart.priceScale('').applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
+
+  // ══════════════════════════════════════════════════════════════
+  // 渲染
+  // ══════════════════════════════════════════════════════════════
+  function renderUpTo(index) {
+    const slice = rawData.slice(0, index + 1);
+    candleSeries.setData(slice.map(d => ({ time: d.date, open: d.open, high: d.high, low: d.low, close: d.close })));
+    volumeSeries.setData(slice.map(d => ({ time: d.date, value: d.volume, color: d.close >= d.open ? '#ef444488' : '#22c55e88' })));
+    instSeries.setData(slice.map(d => ({ time: d.date, value: d.inst, color: d.inst >= 0 ? '#ef4444cc' : '#22c55ecc' })));
+    mainChart.timeScale().fitContent();
+    document.getElementById('shownCount').textContent = slice.length;
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 資產 UI
+  // ══════════════════════════════════════════════════════════════
+  function currentAsset() { return cash + shares * rawData[currentIndex].close; }
+
+  function fmt(n) { return Math.round(n).toLocaleString('zh-TW'); }
+
+  function updateAssetUI() {
+    const asset = currentAsset();
+    const pnl   = asset - INITIAL_CAPITAL;
+    const rate  = (pnl / INITIAL_CAPITAL) * 100;
+    const color = pnl >= 0 ? 'text-red-400' : 'text-green-400';
+    const sign  = pnl >= 0 ? '+' : '';
+    document.getElementById('assetValue').textContent  = `${fmt(asset)} 元`;
+    document.getElementById('assetReturn').textContent = `${sign}${fmt(pnl)}（${sign}${rate.toFixed(2)}%）`;
+    document.getElementById('assetReturn').className   = `text-xs font-semibold ${color}`;
+    if (shares > 0) {
+      const unrealized = (rawData[currentIndex].close - costPrice) * shares;
+      const uSign = unrealized >= 0 ? '+' : '';
+      document.getElementById('holdingStatus').textContent = '持股中';
+      document.getElementById('holdingStatus').className   = 'text-base font-bold text-red-400 leading-tight';
+      document.getElementById('holdingDetail').textContent = `${shares} 股 @ ${costPrice}｜浮動 ${uSign}${fmt(unrealized)}`;
+    } else {
+      document.getElementById('holdingStatus').textContent = '空倉';
+      document.getElementById('holdingStatus').className   = 'text-base font-bold text-slate-300 leading-tight';
+      document.getElementById('holdingDetail').textContent = '—';
+    }
+  }
+
+  function logTrade(msg) { document.getElementById('tradeLog').textContent = msg; }
+
+  // ══════════════════════════════════════════════════════════════
+  // 圖表標記：頸線 + 買進箭頭
+  // ══════════════════════════════════════════════════════════════
+  function clearAnnotations() {
+    if (activePriceLine) {
+      candleSeries.removePriceLine(activePriceLine);
+      activePriceLine = null;
+    }
+    candleSeries.setMarkers([]);
+  }
+
+  function showAnnotations(patternKey) {
+    const p = PATTERNS[patternKey];
+    if (p.breakoutBarIndex === undefined) return; // 外部 CSV 無標記定義
+
+    // 確保所有資料都已渲染（回補未播完的 K 棒）
+    if (currentIndex < rawData.length - 1) {
+      currentIndex = rawData.length - 1;
+      renderUpTo(currentIndex);
+    }
+
+    // ── 頸線水平虛線 ──────────────────────────────────────────
+    activePriceLine = candleSeries.createPriceLine({
+      price:            p.necklinePrice,
+      color:            '#fbbf24',
+      lineWidth:        1,
+      lineStyle:        LightweightCharts.LineStyle.Dashed,
+      axisLabelVisible: true,
+      title:            p.necklineLabel,
+    });
+
+    // ── Markers：突破訊號 + 使用者買點 ──────────────────────
+    const markers = [];
+
+    // 藍色系統突破箭頭
+    markers.push({
+      time:     rawData[p.breakoutBarIndex].date,
+      position: 'belowBar',
+      color:    '#3b82f6',
+      shape:    'arrowUp',
+      text:     '突破訊號',
+      size:     2,
+    });
+
+    // 使用者每次買進的箭頭（綠＝命中視窗，橘＝錯過）
+    for (const idx of buyHistory) {
+      const hit = idx >= p.breakoutBarIndex && idx <= p.breakoutBarIndex + 2;
+      markers.push({
+        time:     rawData[idx].date,
+        position: 'aboveBar',
+        color:    hit ? '#22c55e' : '#f97316',
+        shape:    'arrowDown',
+        text:     hit ? '✓ 你的買點' : '你的買點',
+        size:     1.5,
+      });
+    }
+
+    // setMarkers 需按時間升冪排列
+    markers.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    candleSeries.setMarkers(markers);
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // 按鈕邏輯
+  // ══════════════════════════════════════════════════════════════
+  document.getElementById('btnNext').addEventListener('click', () => {
+    if (currentIndex >= rawData.length - 1) { showGameOver(); return; }
+    currentIndex++;
+    renderUpTo(currentIndex);
+    updateAssetUI();
+    if (currentIndex === rawData.length - 1) showGameOver();
+  });
+
+  document.getElementById('btnBuy').addEventListener('click', () => {
+    if (shares > 0) { logTrade('已持有，請先賣出'); return; }
+    const price     = rawData[currentIndex].close;
+    const buyShares = Math.floor(cash / price);
+    if (buyShares === 0) { logTrade('資金不足'); return; }
+    costPrice = price; shares = buyShares; cash -= buyShares * price;
+    buyHistory.push(currentIndex);
+    updateAssetUI();
+    logTrade(`買進 ${buyShares} 股 @ ${price}（${rawData[currentIndex].date}）`);
+  });
+
+  document.getElementById('btnSell').addEventListener('click', () => {
+    if (shares === 0) { logTrade('目前空倉，請先買進'); return; }
+    const price    = rawData[currentIndex].close;
+    const proceeds = shares * price;
+    const pnl      = proceeds - shares * costPrice;
+    const sign     = pnl >= 0 ? '+' : '';
+    cash += proceeds;
+    logTrade(`賣出 ${shares} 股 @ ${price}，損益 ${sign}${fmt(pnl)}（${rawData[currentIndex].date}）`);
+    shares = 0; costPrice = 0;
+    updateAssetUI();
+  });
+
+  document.getElementById('btnRestart').addEventListener('click', () => {
+    clearAnnotations();
+    buyHistory = [];
+    currentIndex = INITIAL_BARS - 1;
+    cash = INITIAL_CAPITAL; shares = 0; costPrice = 0;
+    renderUpTo(currentIndex);
+    updateAssetUI();
+    logTrade('—');
+    const btn = document.getElementById('btnNext');
+    btn.disabled = false;
+    btn.classList.remove('opacity-40', 'cursor-not-allowed');
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // 遊戲結束
+  // ══════════════════════════════════════════════════════════════
+  function showGameOver() {
+    if (shares > 0) {
+      const price    = rawData[currentIndex].close;
+      const proceeds = shares * price;
+      const pnl      = proceeds - shares * costPrice;
+      const sign     = pnl >= 0 ? '+' : '';
+      cash += proceeds;
+      logTrade(`強制平倉 ${shares} 股 @ ${price}，損益 ${sign}${fmt(pnl)}`);
+      shares = 0; costPrice = 0;
+      updateAssetUI();
+    }
+    const pnl       = cash - INITIAL_CAPITAL;
+    const rate      = (pnl / INITIAL_CAPITAL) * 100;
+    const sign      = pnl >= 0 ? '+' : '';
+    const rateColor = pnl >= 0 ? 'text-red-400' : 'text-green-400';
+    document.getElementById('settleFinal').textContent  = `${fmt(cash)} 元`;
+    document.getElementById('settlePnl').textContent    = `${sign}${fmt(pnl)} 元`;
+    document.getElementById('settlePnl').className      = `font-semibold ${rateColor}`;
+    document.getElementById('settleReturn').textContent = `${sign}${rate.toFixed(2)}%`;
+    document.getElementById('settleReturn').className   = `font-bold text-base ${rateColor}`;
+
+    // ── 圖表標記 ────────────────────────────────────────────
+    showAnnotations(currentPatternKey);
+
+    // ── 型態辨識評測 ────────────────────────────────────────
+    const p = PATTERNS[currentPatternKey];
+    let evalHTML = '';
+    if (p && p.breakoutBarIndex !== undefined) {
+      const { breakoutBarIndex, label } = p;
+      const hit = buyHistory.some(idx => idx >= breakoutBarIndex && idx <= breakoutBarIndex + 2);
+      if (hit) {
+        evalHTML = `
+          <div class="bg-emerald-950 border border-emerald-600 rounded-xl p-3 text-center">
+            <div class="text-emerald-400 font-bold text-base mb-1">🎉 恭喜！</div>
+            <div class="text-slate-300 text-sm leading-relaxed">
+              成功辨識出 <span class="text-sky-400 font-semibold">${label}</span> 標準型態，<br>
+              波段獲利 <span class="${rateColor} font-bold">${sign}${rate.toFixed(2)}%</span>！
+            </div>
+          </div>`;
+      } else {
+        const barNum  = breakoutBarIndex + 1;
+        const barDate = rawData[breakoutBarIndex].date;
+        evalHTML = `
+          <div class="bg-orange-950 border border-orange-700 rounded-xl p-3 text-center">
+            <div class="text-orange-400 font-bold text-base mb-1">可惜！</div>
+            <div class="text-slate-300 text-sm leading-relaxed">
+              這次的波段起漲點在<span class="text-yellow-400 font-semibold">第 ${barNum} 根 K 線</span>（${barDate}），<br>
+              下次請注意量價突破的訊號。
+            </div>
+          </div>`;
+      }
+    } else {
+      evalHTML = `<div class="text-slate-500 text-xs text-center">（自訂數據，無型態比對）</div>`;
+    }
+    document.getElementById('evalSection').innerHTML = evalHTML;
+
+    document.getElementById('gameOverModal').classList.remove('hidden');
+    const btn = document.getElementById('btnNext');
+    btn.disabled = true;
+    btn.classList.add('opacity-40', 'cursor-not-allowed');
+  }
+
+  document.getElementById('btnGameOverClose').addEventListener('click', () => {
+    document.getElementById('gameOverModal').classList.add('hidden');
+  });
+  document.getElementById('btnGameOverRestart').addEventListener('click', () => {
+    document.getElementById('gameOverModal').classList.add('hidden');
+    document.getElementById('btnRestart').click();
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // Resize
+  // ══════════════════════════════════════════════════════════════
+  window.addEventListener('resize', () => {
+    const w = mainEl.clientWidth;
+    const h = getChartHeights();
+    mainEl.style.height   = h.main + 'px';
+    volumeEl.style.height = h.sub  + 'px';
+    instEl.style.height   = h.sub  + 'px';
+    mainChart.applyOptions({ width: w, height: h.main });
+    volumeChart.applyOptions({ width: w, height: h.sub });
+    instChart.applyOptions({ width: w, height: h.sub });
+    if (window.innerWidth >= 768) {
+      document.getElementById('sidePanel').classList.remove('panel-collapsed');
+    }
+  });
+
+  document.getElementById('btnTogglePanel').addEventListener('click', () => {
+    document.getElementById('sidePanel').classList.toggle('panel-collapsed');
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // 載入外部 CSV / JSON
+  // ══════════════════════════════════════════════════════════════
+  const FIELD_ALIASES = {
+    date:   ['日期','date'], open:   ['開盤','開盤價','open'],
+    high:   ['最高','最高價','high'], low:    ['最低','最低價','low'],
+    close:  ['收盤','收盤價','close'], volume: ['成交量','成交股數','volume','vol'],
+    inst:   ['法人買賣超','外資買賣超','三大法人','inst'],
+  };
+  function findCol(headers, candidates) {
+    for (const c of candidates) for (const h of headers) if (h.includes(c) || c.includes(h)) return h;
+    return null;
+  }
+  function parseDate(s) {
+    const parts = s.trim().split(/[/\-年月]/).map(p => parseInt(p));
+    if (parts.length < 3) throw new Error(`日期格式錯誤：${s}`);
+    let [y, m, d] = parts;
+    if (y < 1000) y += 1911;
+    return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  }
+  function parseNum(s) { return parseFloat(String(s).replace(/,/g,'').trim()); }
+  function parseCSV(text) {
+    const lines   = text.trim().split(/\r?\n/);
+    const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g,''));
+    const col     = Object.fromEntries(Object.entries(FIELD_ALIASES).map(([k,v]) => [k, findCol(headers,v)]));
+    const missing = ['date','open','high','low','close','volume'].filter(k => !col[k]);
+    if (missing.length) throw new Error(`找不到欄位：${missing.join(', ')}\n實際欄位：${headers.join(', ')}`);
+    return lines.slice(1).filter(l => l.trim()).map(line => {
+      const vals = line.split(',').map(v => v.trim().replace(/^"|"$/g,''));
+      const get  = key => vals[headers.indexOf(col[key])];
+      return { date: parseDate(get('date')), open: parseNum(get('open')), high: parseNum(get('high')),
+               low: parseNum(get('low')), close: parseNum(get('close')),
+               volume: Math.round(parseNum(get('volume'))), inst: col.inst ? Math.round(parseNum(get('inst'))) : 0 };
+    });
+  }
+  function loadData(newData) {
+    if (!newData.length) throw new Error('資料為空');
+    clearAnnotations();
+    buyHistory = [];
+    currentPatternKey = '__external__'; // 外部資料沒有型態定義
+    rawData.length = 0; newData.forEach(d => rawData.push(d));
+    currentIndex = Math.min(INITIAL_BARS - 1, rawData.length - 1);
+    cash = INITIAL_CAPITAL; shares = 0; costPrice = 0;
+    renderUpTo(currentIndex); updateAssetUI(); logTrade('—');
+    const btn = document.getElementById('btnNext');
+    btn.disabled = false; btn.classList.remove('opacity-40','cursor-not-allowed');
+  }
+  document.getElementById('btnLoadFile').addEventListener('click', () => document.getElementById('fileInput').click());
+  document.getElementById('fileInput').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const text = ev.target.result;
+        const data = file.name.endsWith('.json') ? JSON.parse(text) : parseCSV(text);
+        loadData(data);
+        document.getElementById('fileLabel').textContent = `${file.name}（${rawData.length} 筆）`;
+        document.getElementById('fileLabel').className   = 'text-xs text-violet-400';
+      } catch (err) { alert('載入失敗：' + err.message); }
+    };
+    reader.readAsText(file, 'UTF-8'); e.target.value = '';
+  });
+
+  // ══════════════════════════════════════════════════════════════
+  // 初始化：載入預設型態（W底）
+  // ══════════════════════════════════════════════════════════════
+  renderPattern('w_bottom');
+  loadPatternData('w_bottom');
+  </script>
+</body>
+</html>
